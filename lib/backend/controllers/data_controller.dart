@@ -3,16 +3,20 @@ import '../services/event_service.dart';
 import '../services/venue_service.dart';
 import '../services/review_service.dart';
 import '../services/ticket_service.dart';
+import '../services/auth_service.dart';
 import '../models/event_model.dart';
 import '../models/venue_model.dart';
 import '../models/review_model.dart';
 import '../models/ticket_model.dart';
+import '../models/payment_model.dart';
+import '../models/user_model.dart';
 
 class DataController extends ChangeNotifier {
   final EventService _eventService = EventService();
   final VenueService _venueService = VenueService();
   final ReviewService _reviewService = ReviewService();
   final TicketService _ticketService = TicketService();
+  final AuthService _authService = AuthService();
 
   // Events
   List<EventModel> _events = [];
@@ -30,8 +34,17 @@ class DataController extends ChangeNotifier {
   bool _reviewsLoading = false;
 
   // Tickets
+  List<TicketModel> _tickets = [];
   List<TicketModel> _userTickets = [];
   bool _ticketsLoading = false;
+
+  // Payments
+  List<PaymentModel> _payments = [];
+  bool _paymentsLoading = false;
+
+  // Users
+  List<UserModel> _users = [];
+  bool _usersLoading = false;
 
   // Getters
   List<EventModel> get events => _events;
@@ -46,8 +59,15 @@ class DataController extends ChangeNotifier {
   List<ReviewModel> get reviews => _reviews;
   bool get reviewsLoading => _reviewsLoading;
 
+  List<TicketModel> get tickets => _tickets;
   List<TicketModel> get userTickets => _userTickets;
   bool get ticketsLoading => _ticketsLoading;
+
+  List<PaymentModel> get payments => _payments;
+  bool get paymentsLoading => _paymentsLoading;
+
+  List<UserModel> get users => _users;
+  bool get usersLoading => _usersLoading;
 
   // Event operations
   Future<void> loadEvents() async {
@@ -198,6 +218,19 @@ class DataController extends ChangeNotifier {
   }
 
   // Review operations
+  Future<void> loadReviews() async {
+    _setReviewsLoading(true);
+    try {
+      // Load all reviews (we'll need to add this method to ReviewService)
+      _reviews = await _reviewService.getAllReviews();
+      notifyListeners();
+    } catch (e) {
+      print('Error loading reviews: $e');
+    } finally {
+      _setReviewsLoading(false);
+    }
+  }
+
   Future<void> loadReviewsByEvent(int eventId) async {
     _setReviewsLoading(true);
     try {
@@ -255,6 +288,19 @@ class DataController extends ChangeNotifier {
   }
 
   // Ticket operations
+  Future<void> loadTickets() async {
+    _setTicketsLoading(true);
+    try {
+      // Load all tickets (we'll need to add this method to TicketService)
+      _tickets = await _ticketService.getAllTickets();
+      notifyListeners();
+    } catch (e) {
+      print('Error loading tickets: $e');
+    } finally {
+      _setTicketsLoading(false);
+    }
+  }
+
   Future<void> loadUserTickets(int userId) async {
     _setTicketsLoading(true);
     try {
@@ -307,6 +353,56 @@ class DataController extends ChangeNotifier {
     }
   }
 
+  Future<bool> createTicket(TicketModel ticket) async {
+    try {
+      final createdTicket = await _ticketService.createTicket(ticket);
+      _userTickets.add(createdTicket);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      print('Error creating ticket: $e');
+      return false;
+    }
+  }
+
+  Future<bool> createPayment(PaymentModel payment) async {
+    try {
+      final createdPayment = await _ticketService.createPayment(payment);
+      _payments.add(createdPayment);
+      notifyListeners();
+      return true;
+    } catch (e) {
+      print('Error creating payment: $e');
+      return false;
+    }
+  }
+
+  // User operations
+  Future<void> loadUsers() async {
+    try {
+      // Load users from AuthService
+      final backendUsers = await _authService.getAllUsers();
+      _users = backendUsers;
+      notifyListeners();
+    } catch (e) {
+      print('Error loading users: $e');
+    }
+  }
+
+  // Payment operations
+  Future<void> loadPayments() async {
+    _setPaymentsLoading(true);
+    try {
+      // Load all payments (we'll need to add this method to TicketService)
+      _payments = await _ticketService.getAllPayments();
+      notifyListeners();
+    } catch (e) {
+      print('Error loading payments: $e');
+    } finally {
+      _setPaymentsLoading(false);
+    }
+  }
+
   // Helper methods
   void _setEventsLoading(bool loading) {
     _eventsLoading = loading;
@@ -325,6 +421,11 @@ class DataController extends ChangeNotifier {
 
   void _setTicketsLoading(bool loading) {
     _ticketsLoading = loading;
+    notifyListeners();
+  }
+
+  void _setPaymentsLoading(bool loading) {
+    _paymentsLoading = loading;
     notifyListeners();
   }
 

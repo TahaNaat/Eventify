@@ -13,6 +13,9 @@ import 'backend/database/database_helper.dart';
 import 'backend/models/user_model.dart' as backend;
 import 'backend/models/event_model.dart' as backend;
 import 'backend/models/venue_model.dart' as backend;
+import 'backend/models/review_model.dart' as backend;
+import 'backend/models/ticket_model.dart' as backend;
+import 'backend/models/payment_model.dart' as backend;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,6 +50,8 @@ class AppState extends InheritedWidget {
   final List<Review> reviews;
   final List<Ticket> tickets;
   final List<Payment> payments;
+  final AuthController authController;
+  final DataController dataController;
   final Function(User?) setCurrentUser;
   final Function(User) addUser;
   final Function(Review) addReview;
@@ -70,6 +75,8 @@ class AppState extends InheritedWidget {
     required this.reviews,
     required this.tickets,
     required this.payments,
+    required this.authController,
+    required this.dataController,
     required this.setCurrentUser,
     required this.addUser,
     required this.addReview,
@@ -164,6 +171,23 @@ class _AppStateProviderState extends State<AppStateProvider> {
       _venues =
           _dataController.venues.map(_convertBackendVenueToFrontend).toList();
 
+      // Load reviews, tickets, and users from database
+      await _dataController.loadReviews();
+      await _dataController.loadTickets();
+      await _dataController.loadPayments();
+      await _dataController.loadUsers();
+
+      // Convert backend models to frontend models
+      _reviews =
+          _dataController.reviews.map(_convertBackendReviewToFrontend).toList();
+      _tickets =
+          _dataController.tickets.map(_convertBackendTicketToFrontend).toList();
+      _payments = _dataController.payments
+          .map(_convertBackendPaymentToFrontend)
+          .toList();
+      _users =
+          _dataController.users.map(_convertBackendUserToFrontend).toList();
+
       setState(() {});
     } catch (e) {
       print('Error loading data from database: $e');
@@ -244,6 +268,139 @@ class _AppStateProviderState extends State<AppStateProvider> {
     }
   }
 
+  // Convert frontend review to backend review
+  backend.ReviewModel _convertFrontendReviewToBackend(Review frontendReview) {
+    return backend.ReviewModel(
+      eventId: int.tryParse(frontendReview.eventId) ?? 0,
+      attendeeId: int.tryParse(frontendReview.attendeeId) ?? 0,
+      rating: frontendReview.rating,
+      comment: frontendReview.comment,
+      createdAt: frontendReview.createdAt,
+    );
+  }
+
+  // Convert backend review to frontend review
+  Review _convertBackendReviewToFrontend(backend.ReviewModel backendReview) {
+    return Review(
+      id: backendReview.id.toString(),
+      eventId: backendReview.eventId.toString(),
+      attendeeId: backendReview.attendeeId.toString(),
+      rating: backendReview.rating,
+      comment: backendReview.comment,
+      createdAt: backendReview.createdAt,
+    );
+  }
+
+  // Convert frontend ticket to backend ticket
+  backend.TicketModel _convertFrontendTicketToBackend(Ticket frontendTicket) {
+    return backend.TicketModel(
+      eventId: int.tryParse(frontendTicket.eventId) ?? 0,
+      userId: int.tryParse(frontendTicket.userId) ?? 0,
+      price: frontendTicket.price,
+      status: _convertFrontendTicketStatusToBackend(frontendTicket.status),
+      paymentMethod: frontendTicket.paymentMethod?.name ?? 'stripe',
+      purchasedAt: frontendTicket.purchasedAt,
+      qrCode: frontendTicket.qrCode ?? '',
+    );
+  }
+
+  // Convert backend ticket to frontend ticket
+  Ticket _convertBackendTicketToFrontend(backend.TicketModel backendTicket) {
+    return Ticket(
+      id: backendTicket.id.toString(),
+      eventId: backendTicket.eventId.toString(),
+      userId: backendTicket.userId.toString(),
+      price: backendTicket.price,
+      status: _convertBackendTicketStatus(backendTicket.status),
+      paymentMethod:
+          _convertPaymentMethod(backendTicket.paymentMethod ?? 'stripe'),
+      purchasedAt: backendTicket.purchasedAt,
+      qrCode: backendTicket.qrCode,
+    );
+  }
+
+  // Convert frontend payment to backend payment
+  backend.PaymentModel _convertFrontendPaymentToBackend(
+      Payment frontendPayment) {
+    return backend.PaymentModel(
+      ticketId: int.tryParse(frontendPayment.ticketId) ?? 0,
+      transactionId: frontendPayment.transactionId,
+      amount: frontendPayment.amount,
+      currency: frontendPayment.currency,
+      paymentDate: frontendPayment.paymentDate,
+      paymentStatus:
+          _convertStringToPaymentStatus(frontendPayment.paymentStatus),
+    );
+  }
+
+  // Convert backend payment to frontend payment
+  Payment _convertBackendPaymentToFrontend(
+      backend.PaymentModel backendPayment) {
+    return Payment(
+      id: backendPayment.id.toString(),
+      ticketId: backendPayment.ticketId.toString(),
+      transactionId: backendPayment.transactionId,
+      amount: backendPayment.amount,
+      currency: backendPayment.currency,
+      paymentDate: backendPayment.paymentDate,
+      paymentStatus: backendPayment.paymentStatus.name,
+    );
+  }
+
+  // Helper methods for status conversions
+  TicketStatus _convertBackendTicketStatus(backend.TicketStatus status) {
+    switch (status) {
+      case backend.TicketStatus.paid:
+        return TicketStatus.paid;
+      case backend.TicketStatus.pending:
+        return TicketStatus.pending;
+      case backend.TicketStatus.cancelled:
+        return TicketStatus.cancelled;
+    }
+  }
+
+  backend.TicketStatus _convertFrontendTicketStatusToBackend(
+      TicketStatus status) {
+    switch (status) {
+      case TicketStatus.paid:
+        return backend.TicketStatus.paid;
+      case TicketStatus.pending:
+        return backend.TicketStatus.pending;
+      case TicketStatus.cancelled:
+        return backend.TicketStatus.cancelled;
+    }
+  }
+
+  PaymentMethod _convertPaymentMethod(String method) {
+    switch (method.toLowerCase()) {
+      case 'stripe':
+        return PaymentMethod.stripe;
+      case 'paypal':
+        return PaymentMethod.paypal;
+      case 'cash':
+        return PaymentMethod.cash;
+      case 'other':
+        return PaymentMethod.other;
+      default:
+        return PaymentMethod.stripe;
+    }
+  }
+
+  backend.PaymentStatus _convertStringToPaymentStatus(String status) {
+    switch (status.toLowerCase()) {
+      case 'completed':
+        return backend.PaymentStatus.completed;
+      case 'pending':
+        return backend.PaymentStatus.pending;
+      case 'failed':
+        return backend.PaymentStatus.failed;
+      case 'refunded':
+        return backend.PaymentStatus.refunded;
+      default:
+        return backend.PaymentStatus.pending;
+    }
+  }
+
   void _setCurrentUser(User? user) {
     setState(() {
       _currentUser = user;
@@ -256,22 +413,49 @@ class _AppStateProviderState extends State<AppStateProvider> {
     });
   }
 
-  void _addReview(Review review) {
-    setState(() {
-      _reviews.add(review);
-    });
+  void _addReview(Review review) async {
+    try {
+      // Convert frontend review to backend model
+      final backendReview = _convertFrontendReviewToBackend(review);
+      final success = await _dataController.createReview(backendReview);
+      if (success) {
+        setState(() {
+          _reviews.add(review);
+        });
+      }
+    } catch (e) {
+      print('Error adding review: $e');
+    }
   }
 
-  void _addTicket(Ticket ticket) {
-    setState(() {
-      _tickets.add(ticket);
-    });
+  void _addTicket(Ticket ticket) async {
+    try {
+      // Convert frontend ticket to backend model
+      final backendTicket = _convertFrontendTicketToBackend(ticket);
+      final success = await _dataController.createTicket(backendTicket);
+      if (success) {
+        setState(() {
+          _tickets.add(ticket);
+        });
+      }
+    } catch (e) {
+      print('Error adding ticket: $e');
+    }
   }
 
-  void _addPayment(Payment payment) {
-    setState(() {
-      _payments.add(payment);
-    });
+  void _addPayment(Payment payment) async {
+    try {
+      // Convert frontend payment to backend model
+      final backendPayment = _convertFrontendPaymentToBackend(payment);
+      final success = await _dataController.createPayment(backendPayment);
+      if (success) {
+        setState(() {
+          _payments.add(payment);
+        });
+      }
+    } catch (e) {
+      print('Error adding payment: $e');
+    }
   }
 
   Future<void> _addEvent(Event event) async {
@@ -457,6 +641,8 @@ class _AppStateProviderState extends State<AppStateProvider> {
       reviews: _reviews,
       tickets: _tickets,
       payments: _payments,
+      authController: _authController,
+      dataController: _dataController,
       setCurrentUser: _setCurrentUser,
       addUser: _addUser,
       addReview: _addReview,

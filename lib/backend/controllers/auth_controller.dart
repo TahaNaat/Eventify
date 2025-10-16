@@ -177,4 +177,16 @@ class AuthController extends ChangeNotifier {
   void clearError() {
     _clearError();
   }
+
+  // Clear loading state (useful for UI state management)
+  void clearLoading() {
+    _setLoading(false);
+  }
+
+  // Reset controller state (useful when switching between login/signup)
+  void resetState() {
+    _isLoading = false;
+    _error = null;
+    notifyListeners();
+  }
 }

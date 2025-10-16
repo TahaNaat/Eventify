@@ -3,7 +3,6 @@ import '../theme/app_theme.dart';
 import '../widgets/eventify_logo.dart';
 import '../router.dart';
 import '../main.dart';
-import '../models/user.dart';
 
 class AuthSignUpPage extends StatefulWidget {
   const AuthSignUpPage({super.key});
@@ -20,6 +19,7 @@ class _AuthSignUpPageState extends State<AuthSignUpPage> {
   final _phoneController = TextEditingController();
   String? _errorMessage;
   bool _obscurePassword = true;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -30,40 +30,46 @@ class _AuthSignUpPageState extends State<AuthSignUpPage> {
     super.dispose();
   }
 
-  void _handleSignUp() {
+  Future<void> _handleSignUp() async {
     if (_formKey.currentState!.validate()) {
       final appState = AppState.of(context);
       if (appState == null) return;
 
-      final existingUser = appState.users.where(
-        (u) => u.email == _emailController.text.trim(),
-      );
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
 
-      if (existingUser.isNotEmpty) {
+      try {
+        final success = await appState.authController.register(
+          username: _nameController.text.trim(),
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
+          phone: _phoneController.text.trim().isNotEmpty
+              ? _phoneController.text.trim()
+              : null,
+          avatar:
+              'https://api.dicebear.com/7.x/avataaars/svg?seed=${_nameController.text.trim()}',
+        );
+
+        if (!mounted) return;
+
+        if (success) {
+          Navigator.of(context).pushReplacementNamed(AppRouter.home);
+        } else {
+          setState(() {
+            _errorMessage =
+                appState.authController.error ?? 'Registration failed. Please try again.';
+            _isLoading = false;
+          });
+        }
+      } catch (e) {
+        if (!mounted) return;
         setState(() {
-          _errorMessage = 'Email already registered';
+          _errorMessage = 'Registration failed: ${e.toString()}';
+          _isLoading = false;
         });
-        return;
       }
-
-      final newUser = User(
-        id: 'user-${DateTime.now().millisecondsSinceEpoch}',
-        name: _nameController.text.trim(),
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-        phone: _phoneController.text.trim().isNotEmpty
-            ? _phoneController.text.trim()
-            : null,
-        avatar:
-            'https://api.dicebear.com/7.x/avataaars/svg?seed=${_nameController.text.trim()}',
-        createdAt: DateTime.now(),
-        eventsAttended: [],
-        ticketIds: [],
-      );
-
-      appState.addUser(newUser);
-      appState.setCurrentUser(newUser);
-      Navigator.of(context).pushReplacementNamed(AppRouter.home);
     }
   }
 
@@ -208,17 +214,25 @@ class _AuthSignUpPageState extends State<AuthSignUpPage> {
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton(
-                            onPressed: _handleSignUp,
+                            onPressed: _isLoading ? null : _handleSignUp,
                             style: ElevatedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 16),
                             ),
-                            child: const Text(
-                              'Sign Up',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                            child: _isLoading
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text(
+                                    'Sign Up',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -254,3 +268,4 @@ class _AuthSignUpPageState extends State<AuthSignUpPage> {
     );
   }
 }
+

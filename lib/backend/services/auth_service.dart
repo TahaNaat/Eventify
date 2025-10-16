@@ -68,13 +68,32 @@ class AuthService {
     required String password,
   }) async {
     try {
+      // First, check if user exists with this email
+      final usersWithEmail = await _dbHelper.query(
+        'users',
+        where: 'email = ?',
+        whereArgs: [email],
+      );
+
+      print(
+          'Debug: Users with email $email: ${usersWithEmail.length}'); // Debug log
+
+      if (usersWithEmail.isEmpty) {
+        throw Exception('Invalid email or password');
+      }
+
+      // Now check with password
+      final hashedPassword = _hashPassword(password);
+      print('Debug: Looking for password hash: $hashedPassword'); // Debug log
+
       final users = await _dbHelper.query(
         'users',
         where: 'email = ? AND password_hash = ?',
-        whereArgs: [email, _hashPassword(password)],
+        whereArgs: [email, hashedPassword],
       );
 
       if (users.isEmpty) {
+        print('Debug: Password mismatch for email: $email'); // Debug log
         throw Exception('Invalid email or password');
       }
 
@@ -116,6 +135,17 @@ class AuthService {
   Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_userKey);
+  }
+
+  // Get all users (for admin purposes or to display user info)
+  Future<List<UserModel>> getAllUsers() async {
+    try {
+      final users = await _dbHelper.query('users', orderBy: 'created_at DESC');
+      return users.map((u) => UserModel.fromMap(u)).toList();
+    } catch (e) {
+      print('Error getting all users: $e');
+      return [];
+    }
   }
 
   // Get current user from session

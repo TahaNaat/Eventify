@@ -17,6 +17,7 @@ class _AuthLoginPageState extends State<AuthLoginPage> {
   final _passwordController = TextEditingController();
   String? _errorMessage;
   bool _obscurePassword = true;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -25,25 +26,39 @@ class _AuthLoginPageState extends State<AuthLoginPage> {
     super.dispose();
   }
 
-  void _handleLogin() {
+  Future<void> _handleLogin() async {
     if (_formKey.currentState!.validate()) {
       final appState = AppState.of(context);
       if (appState == null) return;
 
-      final user = appState.users.firstWhere(
-        (u) => u.email == _emailController.text.trim(),
-        orElse: () => throw Exception('User not found'),
-      );
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
 
-      if (user.email.isEmpty) {
+      try {
+        final success = await appState.authController.login(
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
+        );
+
+        if (!mounted) return;
+
+        if (success) {
+          Navigator.of(context).pushReplacementNamed(AppRouter.home);
+        } else {
+          setState(() {
+            _errorMessage = appState.authController.error ?? 'Invalid email or password';
+            _isLoading = false;
+          });
+        }
+      } catch (e) {
+        if (!mounted) return;
         setState(() {
-          _errorMessage = 'Invalid email or password';
+          _errorMessage = 'Login failed: ${e.toString()}';
+          _isLoading = false;
         });
-        return;
       }
-
-      appState.setCurrentUser(user);
-      Navigator.of(context).pushReplacementNamed(AppRouter.home);
     }
   }
 
@@ -160,17 +175,25 @@ class _AuthLoginPageState extends State<AuthLoginPage> {
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton(
-                            onPressed: _handleLogin,
+                            onPressed: _isLoading ? null : _handleLogin,
                             style: ElevatedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 16),
                             ),
-                            child: const Text(
-                              'Sign In',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                            child: _isLoading
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text(
+                                    'Sign In',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -234,3 +257,4 @@ class _AuthLoginPageState extends State<AuthLoginPage> {
     );
   }
 }
+

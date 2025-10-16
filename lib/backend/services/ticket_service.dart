@@ -1,6 +1,7 @@
 import 'dart:math';
 import '../database/database_helper.dart';
 import '../models/ticket_model.dart';
+import '../models/payment_model.dart';
 
 class TicketService {
   static final TicketService _instance = TicketService._internal();
@@ -8,6 +9,19 @@ class TicketService {
   TicketService._internal();
 
   final DatabaseHelper _dbHelper = DatabaseHelper();
+
+  // Get all tickets
+  Future<List<TicketModel>> getAllTickets() async {
+    try {
+      final tickets = await _dbHelper.query(
+        'tickets',
+        orderBy: 'purchased_at DESC',
+      );
+      return tickets.map((t) => TicketModel.fromMap(t)).toList();
+    } catch (e) {
+      throw Exception('Failed to fetch all tickets: $e');
+    }
+  }
 
   // Get all tickets for a user
   Future<List<TicketModel>> getTicketsByUser(int userId) async {
@@ -126,6 +140,19 @@ class TicketService {
       return await createTicket(ticket);
     } catch (e) {
       throw Exception('Failed to purchase ticket: $e');
+    }
+  }
+
+  // Get all payments
+  Future<List<PaymentModel>> getAllPayments() async {
+    try {
+      final payments = await _dbHelper.query(
+        'payments',
+        orderBy: 'payment_date DESC',
+      );
+      return payments.map((p) => PaymentModel.fromMap(p)).toList();
+    } catch (e) {
+      throw Exception('Failed to fetch all payments: $e');
     }
   }
 

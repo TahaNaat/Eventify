@@ -8,6 +8,19 @@ class ReviewService {
 
   final DatabaseHelper _dbHelper = DatabaseHelper();
 
+  // Get all reviews
+  Future<List<ReviewModel>> getAllReviews() async {
+    try {
+      final reviews = await _dbHelper.query(
+        'reviews',
+        orderBy: 'created_at DESC',
+      );
+      return reviews.map((r) => ReviewModel.fromMap(r)).toList();
+    } catch (e) {
+      throw Exception('Failed to fetch all reviews: $e');
+    }
+  }
+
   // Get all reviews for an event
   Future<List<ReviewModel>> getReviewsByEvent(int eventId) async {
     try {

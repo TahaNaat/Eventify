@@ -62,3 +62,4 @@ class _RatingStarsState extends State<RatingStars> {
     );
   }
 }
+

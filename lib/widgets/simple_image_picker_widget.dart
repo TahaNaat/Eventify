@@ -275,3 +275,5 @@ class _SimpleImagePickerWidgetState extends State<SimpleImagePickerWidget> {
     );
   }
 }
+
+

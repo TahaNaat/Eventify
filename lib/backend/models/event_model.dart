@@ -116,3 +116,5 @@ class EventModel {
         category.name.substring(1);
   }
 }
+
+

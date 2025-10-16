@@ -25,7 +25,7 @@ class _ReviewFormPageState extends State<ReviewFormPage> {
     super.dispose();
   }
 
-  void _handleSubmit() {
+  void _handleSubmit() async {
     if (_rating == 0) {
       ScaffoldMessenger.of(
         context,
@@ -36,27 +36,39 @@ class _ReviewFormPageState extends State<ReviewFormPage> {
     final appState = AppState.of(context);
     if (appState == null || appState.currentUser == null) return;
 
-    final newReview = Review(
-      id: 'rev-${DateTime.now().millisecondsSinceEpoch}',
-      eventId: widget.eventId,
-      attendeeId: appState.currentUser!.id,
-      rating: _rating,
-      comment: _commentController.text.isNotEmpty
-          ? _commentController.text
-          : null,
-      createdAt: DateTime.now(),
-    );
+    try {
+      final newReview = Review(
+        id: 'rev-${DateTime.now().millisecondsSinceEpoch}',
+        eventId: widget.eventId,
+        attendeeId: appState.currentUser!.id,
+        rating: _rating,
+        comment:
+            _commentController.text.isNotEmpty ? _commentController.text : null,
+        createdAt: DateTime.now(),
+      );
 
-    appState.addReview(newReview);
-    setState(() {
-      _submitted = true;
-    });
+      // Add to backend database
+      appState.addReview(newReview);
 
-    Future.delayed(const Duration(seconds: 2), () {
+      setState(() {
+        _submitted = true;
+      });
+
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted) {
+          Navigator.of(context).pop();
+        }
+      });
+    } catch (e) {
       if (mounted) {
-        Navigator.of(context).pop();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to submit review: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
       }
-    });
+    }
   }
 
   String _getRatingLabel() {

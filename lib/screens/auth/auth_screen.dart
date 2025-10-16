@@ -13,7 +13,7 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
-  final AuthController _authController = AuthController();
+  late final AuthController _authController;
   final DataController _dataController = DataController();
 
   final _formKey = GlobalKey<FormState>();
@@ -27,11 +27,31 @@ class _AuthScreenState extends State<AuthScreen> {
   String? _selectedProfileImage;
 
   @override
+  void initState() {
+    super.initState();
+    _authController = AuthController();
+    // Clear any initial loading state
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _authController.clearLoading();
+    });
+    // Listen to auth controller changes
+    _authController.addListener(_onAuthStateChanged);
+  }
+
+  void _onAuthStateChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
   void dispose() {
+    _authController.removeListener(_onAuthStateChanged);
     _emailController.dispose();
     _passwordController.dispose();
     _usernameController.dispose();
     _phoneController.dispose();
+    _authController.dispose();
     super.dispose();
   }
 
@@ -284,6 +304,8 @@ class _AuthScreenState extends State<AuthScreen> {
                               _isLogin = !_isLogin;
                             });
                             _formKey.currentState?.reset();
+                            // Reset auth controller state when switching modes
+                            _authController.resetState();
                           },
                           child: Text(
                             _isLogin

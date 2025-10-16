@@ -43,3 +43,4 @@ class Payment {
     required this.paymentStatus,
   });
 }
+

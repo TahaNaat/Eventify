@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../theme/app_theme.dart';
 import '../main.dart';
+import '../models/user.dart';
 import '../widgets/rating_stars.dart';
 
 class ReviewsListPage extends StatelessWidget {
@@ -17,9 +18,8 @@ class ReviewsListPage extends StatelessWidget {
     }
 
     final event = appState.events.firstWhere((e) => e.id == eventId);
-    final reviews = appState.reviews
-        .where((r) => r.eventId == eventId)
-        .toList();
+    final reviews =
+        appState.reviews.where((r) => r.eventId == eventId).toList();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Reviews')),
@@ -78,10 +78,30 @@ class ReviewsListPage extends StatelessWidget {
               )
             else
               ...reviews.map((review) {
-                final reviewer = appState.users.firstWhere(
-                  (u) => u.id == review.attendeeId,
-                  orElse: () => appState.users.first,
-                );
+                // Try to find the reviewer in the users list
+                User? reviewer;
+                try {
+                  reviewer = appState.users.firstWhere(
+                    (u) => u.id == review.attendeeId,
+                  );
+                } catch (e) {
+                  // If user not found in users list, use current user if it matches
+                  if (appState.currentUser?.id == review.attendeeId) {
+                    reviewer = appState.currentUser!;
+                  } else {
+                    // Fallback to a default user
+                    reviewer = User(
+                      id: review.attendeeId,
+                      name: 'Anonymous User',
+                      email: 'anonymous@example.com',
+                      avatar: null,
+                      phone: null,
+                      createdAt: DateTime.now(),
+                      eventsAttended: [],
+                      ticketIds: [],
+                    );
+                  }
+                }
 
                 return Card(
                   margin: const EdgeInsets.only(bottom: 16),

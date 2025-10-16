@@ -29,38 +29,57 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage> {
 
     final event = appState.events.firstWhere((e) => e.id == widget.eventId);
 
-    await Future.delayed(const Duration(seconds: 2));
+    try {
+      // Simulate payment processing
+      await Future.delayed(const Duration(seconds: 2));
 
-    final newTicket = Ticket(
-      id: 'ticket-${DateTime.now().millisecondsSinceEpoch}',
-      eventId: widget.eventId,
-      userId: appState.currentUser!.id,
-      price: event.price,
-      status: TicketStatus.paid,
-      paymentMethod: _selectedPaymentMethod,
-      purchasedAt: DateTime.now(),
-      qrCode:
-          'QR-${widget.eventId}-${appState.currentUser!.id}-${DateTime.now().millisecondsSinceEpoch}',
-    );
+      // Create ticket and payment through backend
+      final newTicket = Ticket(
+        id: 'ticket-${DateTime.now().millisecondsSinceEpoch}',
+        eventId: widget.eventId,
+        userId: appState.currentUser!.id,
+        price: event.price,
+        status: TicketStatus.paid,
+        paymentMethod: _selectedPaymentMethod,
+        purchasedAt: DateTime.now(),
+        qrCode:
+            'QR-${widget.eventId}-${appState.currentUser!.id}-${DateTime.now().millisecondsSinceEpoch}',
+      );
 
-    final newPayment = Payment(
-      id: 'pay-${DateTime.now().millisecondsSinceEpoch}',
-      ticketId: newTicket.id,
-      transactionId:
-          'TXN-${_selectedPaymentMethod.name.toUpperCase()}-${DateTime.now().millisecondsSinceEpoch}',
-      amount: event.price * 1.05,
-      currency: 'USD',
-      paymentDate: DateTime.now(),
-      paymentStatus: 'completed',
-    );
+      final newPayment = Payment(
+        id: 'pay-${DateTime.now().millisecondsSinceEpoch}',
+        ticketId: newTicket.id,
+        transactionId:
+            'TXN-${_selectedPaymentMethod.name.toUpperCase()}-${DateTime.now().millisecondsSinceEpoch}',
+        amount: event.price * 1.05,
+        currency: 'USD',
+        paymentDate: DateTime.now(),
+        paymentStatus: 'completed',
+      );
 
-    appState.addTicket(newTicket);
-    appState.addPayment(newPayment);
+      // Add to backend database
+      appState.addTicket(newTicket);
+      appState.addPayment(newPayment);
 
-    final user = appState.currentUser!;
-    if (!user.eventsAttended.contains(widget.eventId)) {
-      user.eventsAttended.add(widget.eventId);
-      user.ticketIds.add(newTicket.id);
+      // Update user's attended events and ticket IDs
+      final user = appState.currentUser!;
+      if (!user.eventsAttended.contains(widget.eventId)) {
+        user.eventsAttended.add(widget.eventId);
+        user.ticketIds.add(newTicket.id);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Payment failed: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        setState(() {
+          _processing = false;
+        });
+        return;
+      }
     }
 
     if (mounted) {

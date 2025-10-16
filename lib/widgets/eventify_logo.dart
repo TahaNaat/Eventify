@@ -50,3 +50,4 @@ class EventifyLogo extends StatelessWidget {
     );
   }
 }
+

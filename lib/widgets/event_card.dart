@@ -334,3 +334,4 @@ class EventCard extends StatelessWidget {
     );
   }
 }
+
