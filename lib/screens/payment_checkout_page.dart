@@ -5,6 +5,7 @@ import '../widgets/safe_image.dart';
 import '../router.dart';
 import '../main.dart';
 import '../backend/services/payment_service.dart';
+import '../backend/services/email_service.dart';
 import '../models/ticket.dart';
 
 class PaymentCheckoutPage extends StatefulWidget {
@@ -112,6 +113,14 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage> {
           user.eventsAttended.add(widget.eventId);
           user.ticketIds.add(newTicket.id);
         }
+
+        // Send ticket confirmation email
+        _sendTicketConfirmationEmail(
+          user: user,
+          ticket: newTicket,
+          event: event,
+          totalAmount: totalAmount,
+        );
       } else {
         // Non-Stripe methods keep the original simulated behavior
         await Future.delayed(const Duration(seconds: 2));
@@ -149,6 +158,14 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage> {
           user.eventsAttended.add(widget.eventId);
           user.ticketIds.add(newTicket.id);
         }
+
+        // Send ticket confirmation email
+        _sendTicketConfirmationEmail(
+          user: user,
+          ticket: newTicket,
+          event: event,
+          totalAmount: event.price * 1.05,
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -657,4 +674,28 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage> {
     }
     return buffer.toString();
   }
+
+  /// Send ticket confirmation email to the user
+  void _sendTicketConfirmationEmail({
+    required user,
+    required Ticket ticket,
+    required event,
+    required double totalAmount,
+  }) async {
+    try {
+      await EmailService.instance.sendTicketConfirmation(
+        recipientEmail: user.email,
+        recipientName: user.name,
+        ticket: ticket,
+        eventTitle: event.title,
+        eventDate: DateFormat('MMMM d, yyyy - h:mm a').format(event.date),
+        eventLocation: event.location,
+        totalAmount: totalAmount,
+      );
+    } catch (e) {
+      // Email sending is non-blocking - we log the error but don't fail the payment
+      print('⚠️ Failed to send confirmation email: $e');
+    }
+  }
 }
+

@@ -17,6 +17,7 @@ import 'backend/models/review_model.dart' as backend;
 import 'backend/models/ticket_model.dart' as backend;
 import 'backend/models/payment_model.dart' as backend;
 import 'backend/services/payment_service.dart';
+import 'backend/services/email_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +31,17 @@ void main() async {
   await PaymentService.instance.init(
     useMock: true,
     publishableKey: 'pk_test_FAKE_PUBLISHABLE_KEY', // FAKE key for local testing
+  );
+
+  // Initialize email service in mock mode by default.
+  // In production, configure with real SMTP credentials (Gmail, SendGrid, etc.)
+  EmailService.instance.init(
+    useMock: false, // Set to false and provide config for real emails
+    config: EmailConfig.gmail(
+      email: '1testingg1@gmail.com',
+      password: 'qctx sxbz dpqf kgqh',
+      fromName: 'Eventify',
+    ),
   );
 
   runApp(const AppStateProvider(child: EventifyApp()));
