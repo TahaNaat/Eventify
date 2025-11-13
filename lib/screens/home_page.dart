@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../theme/app_theme.dart';
 import '../widgets/eventify_logo.dart';
 import '../widgets/safe_image.dart';
+import '../widgets/chat_widget.dart';
 import '../router.dart';
 import '../main.dart';
 import '../models/event.dart';
@@ -297,6 +298,18 @@ class HomePage extends StatelessWidget {
             ],
           ),
         ),
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {
+          showModalBottomSheet(
+            context: context,
+            isScrollControlled: true,
+            backgroundColor: Colors.transparent,
+            builder: (context) => const ChatWidget(),
+          );
+        },
+        backgroundColor: AppTheme.violetPrimary,
+        child: const Icon(Icons.chat_bubble, color: Colors.white),
       ),
       bottomNavigationBar: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
