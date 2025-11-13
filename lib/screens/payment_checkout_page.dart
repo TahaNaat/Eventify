@@ -4,6 +4,8 @@ import '../theme/app_theme.dart';
 import '../widgets/safe_image.dart';
 import '../router.dart';
 import '../main.dart';
+import '../backend/services/payment_service.dart';
+import '../backend/services/email_service.dart';
 import '../models/ticket.dart';
 
 class PaymentCheckoutPage extends StatefulWidget {
@@ -19,7 +21,28 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage> {
   PaymentMethod _selectedPaymentMethod = PaymentMethod.stripe;
   bool _processing = false;
 
+  // Card input fields (for Stripe test cards)
+  final TextEditingController _cardNumberController = TextEditingController();
+  final TextEditingController _expiryController = TextEditingController();
+  final TextEditingController _cvvController = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _cardNumberController.dispose();
+    _expiryController.dispose();
+    _cvvController.dispose();
+    super.dispose();
+  }
+
   void _handlePayment() async {
+    // Validate card form if Stripe is selected
+    if (_selectedPaymentMethod == PaymentMethod.stripe) {
+      if (!_formKey.currentState!.validate()) {
+        return;
+      }
+    }
+
     setState(() {
       _processing = true;
     });
@@ -30,42 +53,119 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage> {
     final event = appState.events.firstWhere((e) => e.id == widget.eventId);
 
     try {
-      // Simulate payment processing
-      await Future.delayed(const Duration(seconds: 2));
+      final serviceFee = event.price * 0.05;
+      final totalAmount = event.price + serviceFee;
 
-      // Create ticket and payment through backend
-      final newTicket = Ticket(
-        id: 'ticket-${DateTime.now().millisecondsSinceEpoch}',
-        eventId: widget.eventId,
-        userId: appState.currentUser!.id,
-        price: event.price,
-        status: TicketStatus.paid,
-        paymentMethod: _selectedPaymentMethod,
-        purchasedAt: DateTime.now(),
-        qrCode:
-            'QR-${widget.eventId}-${appState.currentUser!.id}-${DateTime.now().millisecondsSinceEpoch}',
-      );
+      if (_selectedPaymentMethod == PaymentMethod.stripe) {
+        // Use PaymentService (mocked by default) to process the payment.
+        final amountCents = (totalAmount * 100).round();
+        
+        // Collect card details from form
+        final cardDetails = {
+          'cardNumber': _cardNumberController.text,
+          'expiry': _expiryController.text,
+          'cvv': _cvvController.text,
+        };
+        
+        final result = await PaymentService.instance.processPayment(
+          amountCents: amountCents,
+          currency: 'usd',
+          paymentMethod: _selectedPaymentMethod.name,
+          cardDetails: cardDetails,
+        );
 
-      final newPayment = Payment(
-        id: 'pay-${DateTime.now().millisecondsSinceEpoch}',
-        ticketId: newTicket.id,
-        transactionId:
-            'TXN-${_selectedPaymentMethod.name.toUpperCase()}-${DateTime.now().millisecondsSinceEpoch}',
-        amount: event.price * 1.05,
-        currency: 'USD',
-        paymentDate: DateTime.now(),
-        paymentStatus: 'completed',
-      );
+        if (result['success'] != true) {
+          throw Exception(result['error'] ?? 'Payment failed');
+        }
 
-      // Add to backend database
-      appState.addTicket(newTicket);
-      appState.addPayment(newPayment);
+        final txId = result['transactionId'] as String? ?? 'txn_unknown';
 
-      // Update user's attended events and ticket IDs
-      final user = appState.currentUser!;
-      if (!user.eventsAttended.contains(widget.eventId)) {
-        user.eventsAttended.add(widget.eventId);
-        user.ticketIds.add(newTicket.id);
+        // Create ticket and payment through backend (same as before)
+        final newTicket = Ticket(
+          id: 'ticket-${DateTime.now().millisecondsSinceEpoch}',
+          eventId: widget.eventId,
+          userId: appState.currentUser!.id,
+          price: event.price,
+          status: TicketStatus.paid,
+          paymentMethod: _selectedPaymentMethod,
+          purchasedAt: DateTime.now(),
+          qrCode:
+              'QR-${widget.eventId}-${appState.currentUser!.id}-${DateTime.now().millisecondsSinceEpoch}',
+        );
+
+        final newPayment = Payment(
+          id: 'pay-${DateTime.now().millisecondsSinceEpoch}',
+          ticketId: newTicket.id,
+          transactionId: txId,
+          amount: totalAmount,
+          currency: 'USD',
+          paymentDate: DateTime.now(),
+          paymentStatus: 'completed',
+        );
+
+        // Add to backend database
+        appState.addTicket(newTicket);
+        appState.addPayment(newPayment);
+
+        // Update user's attended events and ticket IDs
+        final user = appState.currentUser!;
+        if (!user.eventsAttended.contains(widget.eventId)) {
+          user.eventsAttended.add(widget.eventId);
+          user.ticketIds.add(newTicket.id);
+        }
+
+        // Send ticket confirmation email
+        _sendTicketConfirmationEmail(
+          user: user,
+          ticket: newTicket,
+          event: event,
+          totalAmount: totalAmount,
+        );
+      } else {
+        // Non-Stripe methods keep the original simulated behavior
+        await Future.delayed(const Duration(seconds: 2));
+
+        final newTicket = Ticket(
+          id: 'ticket-${DateTime.now().millisecondsSinceEpoch}',
+          eventId: widget.eventId,
+          userId: appState.currentUser!.id,
+          price: event.price,
+          status: TicketStatus.paid,
+          paymentMethod: _selectedPaymentMethod,
+          purchasedAt: DateTime.now(),
+          qrCode:
+              'QR-${widget.eventId}-${appState.currentUser!.id}-${DateTime.now().millisecondsSinceEpoch}',
+        );
+
+        final newPayment = Payment(
+          id: 'pay-${DateTime.now().millisecondsSinceEpoch}',
+          ticketId: newTicket.id,
+          transactionId:
+              'TXN-${_selectedPaymentMethod.name.toUpperCase()}-${DateTime.now().millisecondsSinceEpoch}',
+          amount: event.price * 1.05,
+          currency: 'USD',
+          paymentDate: DateTime.now(),
+          paymentStatus: 'completed',
+        );
+
+        // Add to backend database
+        appState.addTicket(newTicket);
+        appState.addPayment(newPayment);
+
+        // Update user's attended events and ticket IDs
+        final user = appState.currentUser!;
+        if (!user.eventsAttended.contains(widget.eventId)) {
+          user.eventsAttended.add(widget.eventId);
+          user.ticketIds.add(newTicket.id);
+        }
+
+        // Send ticket confirmation email
+        _sendTicketConfirmationEmail(
+          user: user,
+          ticket: newTicket,
+          event: event,
+          totalAmount: event.price * 1.05,
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -306,6 +406,20 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage> {
                         'Cash',
                         Icons.money,
                       ),
+                      // Show card input form when Stripe is selected
+                      if (_selectedPaymentMethod == PaymentMethod.stripe) ...[
+                        const SizedBox(height: 24),
+                        const Divider(),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Card Details',
+                          style: AppTheme.bodyLarge.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildCardInputForm(),
+                      ],
                     ],
                   ),
                 ),
@@ -406,4 +520,182 @@ class _PaymentCheckoutPageState extends State<PaymentCheckoutPage> {
       ),
     );
   }
+
+  Widget _buildCardInputForm() {
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Test card helper text
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppTheme.violet50,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppTheme.violetPrimary.withOpacity(0.3)),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.info_outline,
+                  size: 20,
+                  color: AppTheme.violetPrimary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Use test card: 4242 4242 4242 4242',
+                    style: AppTheme.caption.copyWith(
+                      color: AppTheme.violetPrimary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          // Card number field
+          TextFormField(
+            controller: _cardNumberController,
+            decoration: InputDecoration(
+              labelText: 'Card Number',
+              hintText: '4242 4242 4242 4242',
+              prefixIcon: const Icon(Icons.credit_card),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            keyboardType: TextInputType.number,
+            maxLength: 19,
+            validator: (value) {
+              if (value == null || value.isEmpty) {
+                return 'Please enter card number';
+              }
+              final digitsOnly = value.replaceAll(' ', '');
+              if (digitsOnly.length < 13 || digitsOnly.length > 19) {
+                return 'Card number must be 13-19 digits';
+              }
+              return null;
+            },
+            onChanged: (value) {
+              // Auto-format card number with spaces
+              final digitsOnly = value.replaceAll(' ', '');
+              if (digitsOnly.length <= 16) {
+                final formatted = _formatCardNumber(digitsOnly);
+                if (formatted != value) {
+                  _cardNumberController.value = TextEditingValue(
+                    text: formatted,
+                    selection: TextSelection.collapsed(offset: formatted.length),
+                  );
+                }
+              }
+            },
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              // Expiry date field
+              Expanded(
+                child: TextFormField(
+                  controller: _expiryController,
+                  decoration: InputDecoration(
+                    labelText: 'Expiry',
+                    hintText: 'MM/YY',
+                    prefixIcon: const Icon(Icons.calendar_today),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  keyboardType: TextInputType.number,
+                  maxLength: 5,
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return 'Required';
+                    }
+                    if (!RegExp(r'^\d{2}/\d{2}$').hasMatch(value)) {
+                      return 'Use MM/YY';
+                    }
+                    return null;
+                  },
+                  onChanged: (value) {
+                    // Auto-format expiry with slash
+                    if (value.length == 2 && !value.contains('/')) {
+                      _expiryController.value = TextEditingValue(
+                        text: '$value/',
+                        selection: TextSelection.collapsed(offset: 3),
+                      );
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 16),
+              // CVV field
+              Expanded(
+                child: TextFormField(
+                  controller: _cvvController,
+                  decoration: InputDecoration(
+                    labelText: 'CVV',
+                    hintText: '123',
+                    prefixIcon: const Icon(Icons.lock_outline),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  keyboardType: TextInputType.number,
+                  maxLength: 4,
+                  obscureText: true,
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return 'Required';
+                    }
+                    if (value.length < 3 || value.length > 4) {
+                      return 'Invalid CVV';
+                    }
+                    return null;
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatCardNumber(String digits) {
+    final buffer = StringBuffer();
+    for (int i = 0; i < digits.length; i++) {
+      if (i > 0 && i % 4 == 0) {
+        buffer.write(' ');
+      }
+      buffer.write(digits[i]);
+    }
+    return buffer.toString();
+  }
+
+  /// Send ticket confirmation email to the user
+  void _sendTicketConfirmationEmail({
+    required user,
+    required Ticket ticket,
+    required event,
+    required double totalAmount,
+  }) async {
+    try {
+      await EmailService.instance.sendTicketConfirmation(
+        recipientEmail: user.email,
+        recipientName: user.name,
+        ticket: ticket,
+        eventTitle: event.title,
+        eventDate: DateFormat('MMMM d, yyyy - h:mm a').format(event.date),
+        eventLocation: event.location,
+        totalAmount: totalAmount,
+      );
+    } catch (e) {
+      // Email sending is non-blocking - we log the error but don't fail the payment
+      print('⚠️ Failed to send confirmation email: $e');
+    }
+  }
 }
+
